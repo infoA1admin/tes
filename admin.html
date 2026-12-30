@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>INFO A1 - Admin Panel</title>
+  <link rel="preconnect" href="https://rjiyfdllgmwbrcdpwydd.supabase.co">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="toast" id="toast">Berhasil!</div>
+
+  <!-- LOGIN SHELL -->
+  <div class="login-wrap" id="adminLoginWrap">
+    <div class="chamfer-card" style="width:100%;">
+      <div class="card-inner">
+        <div class="brand" style="margin-bottom:16px;">
+          <div class="brand-logo" id="loginBrandLogo">A1</div>
+          <span class="brand-name" id="loginBrandName">ADMIN PANEL</span>
+        </div>
+        <span class="label-muted">LOGIN SUPABASE AUTH</span>
+        <span class="field-label">EMAIL ADMIN</span>
+        <input type="email" class="input-field" id="adminEmailInput" placeholder="admin@email.com" autocomplete="username" style="margin-bottom:8px;" />
+        <span class="field-label">PASSWORD</span>
+        <input type="password" class="input-field" id="adminPassInput" placeholder="Password..." autocomplete="current-password" style="margin-bottom:12px;" />
+        <button type="button" class="btn-primary" id="btnAdminLogin">MASUK</button>
+        <p id="loginErr" style="color:#f87171;font-size:10px;margin-top:10px;display:none;">Email atau password salah!</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP SHELL (0 RELOAD) -->
+  <main class="app hidden" id="adminMainApp">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" id="topBrandLogo">A1</div>
+        <span class="brand-name" id="topBrandName">INFO A1</span>
+      </div>
+      <button type="button" class="btn-menu" id="btnMenuOpen" aria-label="Buka Menu">
+        <span></span><span></span><span></span>
+        <span class="menu-badge hidden" id="menuPendingBadge">0</span>
+      </button>
+    </header>
+    <div id="viewContainer"></div>
+  </main>
+
+  <!-- DRAWER MENU -->
+  <div class="drawer-backdrop hidden" id="drawerBackdrop">
+    <aside class="drawer-panel" onclick="event.stopPropagation()">
+      <div class="drawer-head">
+        <span class="brand-name" style="font-size:12px;">MENU ADMIN</span>
+        <button type="button" class="btn-sm" id="btnMenuClose" style="padding:4px 8px;">TUTUP</button>
+      </div>
+      <a href="#reseller" class="drawer-btn" data-route="reseller">
+        <span>Reseller &amp; ACC Saldo</span>
+        <span class="badge info" id="drawerPendingCount">0</span>
+      </a>
+      <a href="#home" class="drawer-btn" data-route="home"><span>Home &amp; Maintenance</span></a>
+      <a href="#tema" class="drawer-btn" data-route="tema"><span>Tema &amp; Branding</span></a>
+      <a href="#buat-key" class="drawer-btn" data-route="buat-key"><span>Buat Key</span></a>
+      <a href="#key" class="drawer-btn" data-route="key"><span>Daftar Key</span></a>
+      <a href="#akun" class="drawer-btn" data-route="akun"><span>Akun &amp; Log</span></a>
+      <button type="button" class="drawer-btn" id="drawerRefreshBtn"><span>Refresh Data</span></button>
+      <button type="button" class="drawer-btn danger" id="drawerLogoutBtn"><span>Keluar dari Admin Panel</span></button>
+    </aside>
+  </div>
+
+  <!-- MODAL KONFIRMASI -->
+  <div class="modal-backdrop hidden" id="confirmModalBackdrop">
+    <div class="modal-box">
+      <span class="label-muted" id="confirmModalTitle">KONFIRMASI</span>
+      <p id="confirmModalDesc" style="font-size:10.5px;color:#e2e8f0;line-height:1.5;margin-bottom:10px;"></p>
+      <input type="text" class="input-field hidden" id="confirmModalNote" placeholder="Catatan admin (opsional)..." style="margin-bottom:12px;" />
+      <div class="btn-row" style="margin-top:0;">
+        <button type="button" class="btn-primary" id="confirmModalOk" style="flex:1;">LANJUTKAN</button>
+        <button type="button" class="btn-secondary" id="confirmModalCancel">BATAL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bottom-nav hidden" id="bottomNav">
+    <div class="nav-inner">
+      <a href="#home" class="nav-item active" data-route="home"><span>Home</span></a>
+      <a href="#tema" class="nav-item" data-route="tema"><span>Tema</span></a>
+      <a href="#buat-key" class="nav-item" data-route="buat-key"><span>Buat Key</span></a>
+      <a href="#key" class="nav-item" data-route="key"><span>Key</span></a>
+      <a href="#akun" class="nav-item" data-route="akun"><span>Akun</span></a>
+    </div>
+  </nav>
+
+  <script src="admin-common-spa.js"></script>
+  <script src="views/admin_home.js"></script>
+  <script src="views/admin_tema.js"></script>
+  <script src="views/admin_buat-key.js"></script>
+  <script src="views/admin_key.js"></script>
+  <script src="views/admin_reseller.js"></script>
+  <script src="views/admin_akun.js"></script>
+
+  <script>
+    const ADMIN_ROUTES = ["home", "tema", "buat-key", "key", "reseller", "akun"];
+    window.AdminCurrentRoute = "home";
+
+    function getAdminRouteFromHash() {
+      const h = (window.location.hash || "").replace("#", "").trim().toLowerCase();
+      return ADMIN_ROUTES.includes(h) ? h : "home";
+    }
+
+    function setAdminActiveNav(route) {
+      document.querySelectorAll("#bottomNav .nav-item").forEach(el => {
+        el.classList.toggle("active", el.dataset.route === route);
+      });
+      document.querySelectorAll("#drawerBackdrop .drawer-btn[data-route]").forEach(el => {
+        el.classList.toggle("active", el.dataset.route === route);
+      });
+    }
+
+    function showAdminAppShell() {
+      document.getElementById("adminLoginWrap").classList.add("hidden");
+      document.getElementById("adminMainApp").classList.remove("hidden");
+      document.getElementById("bottomNav").classList.remove("hidden");
+      initAdminShellEvents();
+    }
+
+    function showAdminLoginShell() {
+      document.getElementById("adminMainApp").classList.add("hidden");
+      document.getElementById("bottomNav").classList.add("hidden");
+      document.getElementById("drawerBackdrop").classList.add("hidden");
+      document.getElementById("adminLoginWrap").classList.remove("hidden");
+      document.getElementById("viewContainer").innerHTML = "";
+    }
+    window.showAdminLoginShell = showAdminLoginShell;
+
+    async function navigateAdmin(route, updateHash = true) {
+      if (!authSession) { showAdminLoginShell(); return; }
+      const target = ADMIN_ROUTES.includes(route) ? route : "home";
+      window.AdminCurrentRoute = target;
+      if (updateHash && window.location.hash !== `#${target}`) {
+        window.location.hash = `#${target}`;
+      }
+      setAdminActiveNav(target);
+      const container = document.getElementById("viewContainer");
+      const view = window.AdminViews && window.AdminViews[target];
+      if (view && typeof view.render === "function") {
+        await view.render(container);
+      } else {
+        container.innerHTML = `<div class="chamfer-card"><div class="card-inner"><div class="empty-msg">View "${escapeHtml(target)}" tidak ditemukan.</div></div></div>`;
+      }
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+    window.AdminNavigate = navigateAdmin;
+
+    window.addEventListener("hashchange", () => {
+      if (authSession) navigateAdmin(getAdminRouteFromHash(), false);
+    });
+
+    document.getElementById("btnAdminLogin").addEventListener("click", async () => {
+      const email = document.getElementById("adminEmailInput").value.trim();
+      const pass = document.getElementById("adminPassInput").value;
+      const errEl = document.getElementById("loginErr");
+      const btnEl = document.getElementById("btnAdminLogin");
+      if (!email || !pass) {
+        errEl.textContent = "Masukkan email dan password dulu!";
+        errEl.style.display = "block";
+        return;
+      }
+      btnEl.disabled = true;
+      errEl.style.display = "none";
+      try {
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+          method: "POST",
+          headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password: pass }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.access_token) {
+          errEl.textContent = (data && (data.error_description || data.msg || data.error)) || "Email atau password salah!";
+          errEl.style.display = "block";
+          return;
+        }
+        const isAdmin = await verifyAdminRole(data);
+        if (!isAdmin) {
+          errEl.textContent = "Akses ditolak: akun reseller tidak boleh masuk ke panel admin.";
+          errEl.style.display = "block";
+          return;
+        }
+        saveSession(data);
+        await logAdminAction("LOGIN_OK", "login", `Masuk via Supabase Auth (${email})`);
+        showAdminAppShell();
+        await Promise.all([loadCommonSettings(), loadPendingBadge()]);
+        await navigateAdmin(getAdminRouteFromHash() || "home", true);
+      } catch (err) {
+        errEl.textContent = "Gagal login ke Supabase: " + err.message;
+        errEl.style.display = "block";
+      } finally {
+        btnEl.disabled = false;
+      }
+    });
+
+    document.getElementById("adminEmailInput").addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("adminPassInput").focus(); });
+    document.getElementById("adminPassInput").addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("btnAdminLogin").click(); });
+
+    (async function initAdmin() {
+      initAdminShellEvents();
+      const stored = loadStoredSession();
+      if (!stored) { showAdminLoginShell(); return; }
+      authSession = stored;
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (stored.expires_at && nowSec >= stored.expires_at - 30) {
+        const ok = await refreshAuthSession();
+        if (!ok) { saveSession(null); showAdminLoginShell(); return; }
+      }
+      const isAdmin = await verifyAdminRole(authSession);
+      if (!isAdmin) { saveSession(null); showAdminLoginShell(); return; }
+      showAdminAppShell();
+      await Promise.all([loadCommonSettings(), loadPendingBadge()]);
+      await navigateAdmin(getAdminRouteFromHash(), true);
+    })();
+  </script>
+</body>
+</html>
