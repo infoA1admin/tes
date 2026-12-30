@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>INFO A1 - Admin Panel</title>
+  <title>INFO A1 - Admin Panel (Hybrid RLS Test)</title>
   <link rel="preconnect" href="https://rjiyfdllgmwbrcdpwydd.supabase.co">
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css" />
@@ -19,13 +19,13 @@
           <div class="brand-logo" id="loginBrandLogo">A1</div>
           <span class="brand-name" id="loginBrandName">ADMIN PANEL</span>
         </div>
-        <span class="label-muted">LOGIN SUPABASE AUTH</span>
-        <span class="field-label">EMAIL ADMIN</span>
+        <span class="label-muted">KOSONGKAN UNTUK TEST RLS (ANON) / ISI UNTUK LOGIN ADMIN</span>
+        <span class="field-label">EMAIL ADMIN (OPSIONAL)</span>
         <input type="email" class="input-field" id="adminEmailInput" placeholder="admin@email.com" autocomplete="username" style="margin-bottom:8px;" />
-        <span class="field-label">PASSWORD</span>
+        <span class="field-label">PASSWORD (OPSIONAL)</span>
         <input type="password" class="input-field" id="adminPassInput" placeholder="Password..." autocomplete="current-password" style="margin-bottom:12px;" />
         <button type="button" class="btn-primary" id="btnAdminLogin">MASUK</button>
-        <p id="loginErr" style="color:#f87171;font-size:10px;margin-top:10px;display:none;">Email atau password salah!</p>
+        <p id="loginErr" style="color:#f87171;font-size:10px;margin-top:10px;display:none;"></p>
       </div>
     </div>
   </div>
@@ -99,8 +99,10 @@
   <script src="views/admin_akun.js"></script>
 
   <script>
+    const ALLOW_OPTIONAL_LOGIN = true;
     const ADMIN_ROUTES = ["home", "tema", "buat-key", "key", "reseller", "akun"];
     window.AdminCurrentRoute = "home";
+    let adminShellBound = false;
 
     function getAdminRouteFromHash() {
       const h = (window.location.hash || "").replace("#", "").trim().toLowerCase();
@@ -116,11 +118,17 @@
       });
     }
 
+    function ensureAdminShellEvents() {
+      if (adminShellBound || typeof initAdminShellEvents !== "function") return;
+      initAdminShellEvents();
+      adminShellBound = true;
+    }
+
     function showAdminAppShell() {
       document.getElementById("adminLoginWrap").classList.add("hidden");
       document.getElementById("adminMainApp").classList.remove("hidden");
       document.getElementById("bottomNav").classList.remove("hidden");
-      initAdminShellEvents();
+      ensureAdminShellEvents();
     }
 
     function showAdminLoginShell() {
@@ -131,6 +139,15 @@
       document.getElementById("viewContainer").innerHTML = "";
     }
     window.showAdminLoginShell = showAdminLoginShell;
+
+    function buildAnonTestSession() {
+      return {
+        access_token: null,
+        token_type: "bearer",
+        user: { email: "anon-rls-test@local", role: "anon_test" },
+        _rlsTestBypass: true,
+      };
+    }
 
     async function navigateAdmin(route, updateHash = true) {
       if (!authSession) { showAdminLoginShell(); return; }
@@ -160,14 +177,30 @@
       const pass = document.getElementById("adminPassInput").value;
       const errEl = document.getElementById("loginErr");
       const btnEl = document.getElementById("btnAdminLogin");
-      if (!email || !pass) {
-        errEl.textContent = "Masukkan email dan password dulu!";
-        errEl.style.display = "block";
-        return;
-      }
       btnEl.disabled = true;
       errEl.style.display = "none";
+
       try {
+        // Jalur 1: Email & password kosong -> masuk mode uji RLS (anon)
+        if (ALLOW_OPTIONAL_LOGIN && !email && !pass) {
+          authSession = buildAnonTestSession();
+          window.authSession = authSession;
+          showAdminAppShell();
+          await Promise.allSettled([
+            typeof loadCommonSettings === "function" ? loadCommonSettings() : Promise.resolve(),
+            typeof loadPendingBadge === "function" ? loadPendingBadge() : Promise.resolve(),
+          ]);
+          await navigateAdmin(getAdminRouteFromHash() || "home", true);
+          return;
+        }
+
+        // Jalur 2: Salah satu diisi -> wajib lengkap untuk login Auth asli
+        if (!email || !pass) {
+          errEl.textContent = "Isi keduanya untuk login admin, atau kosongkan keduanya untuk test RLS.";
+          errEl.style.display = "block";
+          return;
+        }
+
         const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
           method: "POST",
           headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
@@ -185,6 +218,8 @@
           errEl.style.display = "block";
           return;
         }
+        authSession = data;
+        window.authSession = data;
         saveSession(data);
         await logAdminAction("LOGIN_OK", "login", `Masuk via Supabase Auth (${email})`);
         showAdminAppShell();
@@ -202,20 +237,26 @@
     document.getElementById("adminPassInput").addEventListener("keydown", (e) => { if (e.key === "Enter") document.getElementById("btnAdminLogin").click(); });
 
     (async function initAdmin() {
-      initAdminShellEvents();
-      const stored = loadStoredSession();
-      if (!stored) { showAdminLoginShell(); return; }
-      authSession = stored;
-      const nowSec = Math.floor(Date.now() / 1000);
-      if (stored.expires_at && nowSec >= stored.expires_at - 30) {
-        const ok = await refreshAuthSession();
-        if (!ok) { saveSession(null); showAdminLoginShell(); return; }
+      ensureAdminShellEvents();
+      try {
+        const stored = loadStoredSession();
+        if (!stored || stored._rlsTestBypass) { showAdminLoginShell(); return; }
+        authSession = stored;
+        window.authSession = stored;
+        const nowSec = Math.floor(Date.now() / 1000);
+        if (stored.expires_at && nowSec >= stored.expires_at - 30) {
+          const ok = await refreshAuthSession();
+          if (!ok) { saveSession(null); authSession = null; showAdminLoginShell(); return; }
+        }
+        const isAdmin = await verifyAdminRole(authSession);
+        if (!isAdmin) { saveSession(null); authSession = null; showAdminLoginShell(); return; }
+        showAdminAppShell();
+        await Promise.all([loadCommonSettings(), loadPendingBadge()]);
+        await navigateAdmin(getAdminRouteFromHash(), true);
+      } catch (err) {
+        console.error("initAdmin error:", err);
+        showAdminLoginShell();
       }
-      const isAdmin = await verifyAdminRole(authSession);
-      if (!isAdmin) { saveSession(null); showAdminLoginShell(); return; }
-      showAdminAppShell();
-      await Promise.all([loadCommonSettings(), loadPendingBadge()]);
-      await navigateAdmin(getAdminRouteFromHash(), true);
     })();
   </script>
 </body>
